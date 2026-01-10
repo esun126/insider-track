@@ -37,33 +37,41 @@ const Dashboard: React.FC = () => {
 
     setLoading(true);
     setError(null);
-    
+
     try {
       const days = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
       const endDate = new Date();
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - days);
-      
-      const allTransactions: Transaction[] = [];
-      
-      for (const item of watchlist) {
+
+      // Parallel loading - fetch all stocks simultaneously
+      console.log(`[Dashboard] Fetching ${watchlist.length} stocks in parallel...`);
+      const startTime = Date.now();
+
+      const promises = watchlist.map(async (item) => {
         try {
-          const txns = await window.electronAPI.fetchInsiderData(item.ticker);
-          allTransactions.push(...txns);
+          return await window.electronAPI.fetchInsiderData(item.ticker);
         } catch (e) {
           console.error(`Error fetching ${item.ticker}:`, e);
+          return [] as Transaction[];
         }
-      }
-      
+      });
+
+      const results = await Promise.all(promises);
+      const allTransactions = results.flat();
+
+      const elapsed = Date.now() - startTime;
+      console.log(`[Dashboard] Fetched ${allTransactions.length} transactions in ${elapsed}ms`);
+
       // Filter by date range
       const filtered = allTransactions.filter(txn => {
         const txnDate = new Date(txn.transactionDate);
         return txnDate >= startDate && txnDate <= endDate;
       });
-      
+
       // Sort by date descending
       filtered.sort((a, b) => b.transactionDate.localeCompare(a.transactionDate));
-      
+
       setLocalTransactions(filtered);
     } catch (e) {
       setError('加载数据失败，请稍后重试');
